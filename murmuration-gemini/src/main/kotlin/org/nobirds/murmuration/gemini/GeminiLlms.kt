@@ -101,6 +101,16 @@ object GeminiLlms {
         cacheStoragePricePerMillionPerHour = 0.0,
     )
 
+    // Gemini Helium (global tier): input $1.50/1M, cached input $0.075/1M, output $7.50/1M (reasoning
+    // included) — the Hydrogen rates. Implicit caching only, there is no explicit cache, so no storage
+    // rate: 0.0.
+    private val GEMINI_HELIUM_PRICING = LlmPricingProfile(
+        inputPricePerMillion = 1.5,
+        cachedInputPricePerMillion = 0.075,
+        outputPricePerMillion = 7.5,
+        cacheStoragePricePerMillionPerHour = 0.0,
+    )
+
     // Gemini 4 Neon is deliberately absent: the model id is not confirmed by an official source yet.
 
     // Gemini 4 Carbon and Argon share one tariff (global tier): input $4.00/1M, cached input
@@ -118,6 +128,11 @@ object GeminiLlms {
     // it can express; with this declaration `clampThinkingLevel` turns MINIMAL into LOW instead
     // of letting it 400.
     private val GEMINI_4_THINKING_LEVELS = arrayOf(ThinkingLevel.LOW, ThinkingLevel.MEDIUM, ThinkingLevel.HIGH)
+
+    // Gemini Helium thinking tiers. Unlike the Gemini 4 line it accepts MINIMAL; XHIGH exists in the API
+    // but not in [ThinkingLevel], and `thinking_budget` is rejected with a 400.
+    private val GEMINI_HELIUM_THINKING_LEVELS =
+        arrayOf(ThinkingLevel.MINIMAL, ThinkingLevel.LOW, ThinkingLevel.MEDIUM, ThinkingLevel.HIGH)
 
     // Gemini 3.1 Flash Image Preview: input (text, image) $0.5/1M, image output $60/1M,
     // thinking $3/1M (a separate rate — for an image model thinking is NOT billed at the image price!). Previously
@@ -360,6 +375,22 @@ object GeminiLlms {
             explicitCaching = false,
         )
 
+        /**
+         * Gemini Helium. Implicit prompt caching only: the model has no explicit `cachedContents`.
+         * Thinking is level-based (MINIMAL/LOW/MEDIUM/HIGH); a token budget is rejected by the API.
+         */
+        val GEMINI_HELIUM = geminiTextModel(
+            "google",
+            "Gemini Helium",
+            "helium",
+            false,
+            "gemini-helium",
+            GEMINI_HELIUM_PRICING,
+            4096,
+            GEMINI_HELIUM_THINKING_LEVELS,
+            explicitCaching = false,
+        )
+
         val GEMINI_3_1_FLASH_LITE = geminiTextModel(
             "google",
             "Gemini 3.1 Flash-Lite",
@@ -473,6 +504,7 @@ object GeminiLlms {
             GEMINI_4_HYDROGEN,
             GEMINI_4_CARBON,
             GEMINI_4_ARGON,
+            GEMINI_HELIUM,
             GEMINI_3_1_FLASH_LITE,
             GEMINI_3_5_FLASH_LITE,
             GEMINI_3_1_PRO,
@@ -589,6 +621,22 @@ object GeminiLlms {
             GEMINI_4_CARBON_ARGON_PRICING,
             4096,
             GEMINI_4_THINKING_LEVELS,
+            explicitCaching = false,
+        )
+
+        /**
+         * Gemini Helium. Implicit prompt caching only: the model has no explicit `cachedContents`.
+         * Thinking is level-based (MINIMAL/LOW/MEDIUM/HIGH); a token budget is rejected by the API.
+         */
+        val VERTEX_GEMINI_HELIUM = geminiTextModel(
+            "vertex",
+            "Gemini Helium",
+            "helium",
+            false,
+            "gemini-helium",
+            GEMINI_HELIUM_PRICING,
+            4096,
+            GEMINI_HELIUM_THINKING_LEVELS,
             explicitCaching = false,
         )
 
@@ -721,6 +769,7 @@ object GeminiLlms {
             VERTEX_GEMINI_4_HYDROGEN,
             VERTEX_GEMINI_4_CARBON,
             VERTEX_GEMINI_4_ARGON,
+            VERTEX_GEMINI_HELIUM,
             VERTEX_GEMINI_3_1_FLASH_LITE,
             VERTEX_GEMINI_3_5_FLASH_LITE,
             VERTEX_GEMINI_3_1_PRO,
