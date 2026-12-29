@@ -21,7 +21,9 @@ import org.nobirds.murmuration.prompt.text
 import org.nobirds.murmuration.prompt.user
 import org.nobirds.murmuration.retry.DefaultRetryStrategy
 import org.nobirds.murmuration.retry.RetryPolicy
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -231,6 +233,14 @@ class ToolCallingAgentRefusalStreakTest {
     @Test
     fun `without a limit the agent runs until maxTurns`() {
         assertRanOut(play(turns(8) { turn(add("dead-end")) }, limit = null, maxTurns = 8), maxTurns = 8)
+    }
+
+    @Test
+    fun `a limit that is not positive is refused when the agent is built`() {
+        for (limit in listOf(0, -1)) {
+            val refusal = assertFailsWith<IllegalArgumentException> { play(emptyList(), limit = limit) }
+            assertContains(refusal.message.orEmpty(), "refusalStreakLimit must be positive")
+        }
     }
 
     /** The deprecated `factory` overloads are covered through these: the `tool` ones delegate to them. */

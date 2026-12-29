@@ -358,13 +358,20 @@ class ToolCallingAgent<In, Tool: Any>(
     private val roundTripRetry: RetryPolicy? = null,
     /**
      * Stops the agent after this many consecutive round-trips in which nothing was accepted and
-     * every refusal repeated one of the previous round-trip (null = off). The stop is the same as
-     * on exhausted [maxTurns]: [Stateful.onForcedTermination] and a partial result, no exception,
-     * so an outer retry does not replay the invocation. Two alternating refusals, or a refusal
-     * whose text carries a changing argument, are not caught: [maxTurns] still bounds those.
+     * every refusal repeated one of the previous round-trip (null = off, otherwise positive).
+     * The stop is the same as on exhausted [maxTurns]: [Stateful.onForcedTermination] and a partial
+     * result, no exception, so an outer retry does not replay the invocation. Two alternating
+     * refusals, or a refusal whose text carries a changing argument, are not caught: [maxTurns]
+     * still bounds those.
      */
     private val refusalStreakLimit: Int? = null,
 ) : org.nobirds.murmuration.agent.WorkerAgent<ToolCallingInput<In, Tool>, Tool> {
+
+    init {
+        require(refusalStreakLimit == null || refusalStreakLimit > 0) {
+            "refusalStreakLimit must be positive, or null to turn the stop off; got $refusalStreakLimit"
+        }
+    }
 
     override val name: String = generateAgentName(name, "CallToolAgent")
 
