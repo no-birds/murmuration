@@ -61,7 +61,7 @@ Notes:
 
 - Prefer the `tool = ...` overload. The `factory = ...` overload is deprecated: it creates the tool on every
   `execute`, so tool state is lost when an outer retry re-executes the agent.
-- Useful parameters: `maxTurns`, `maxTurnsFn`, `eventListener`, `roundTripRetry`, `name`.
+- Useful parameters: `maxTurns`, `maxTurnsFn`, `eventListener`, `roundTripRetry`, `refusalStreakLimit`, `name`.
 - Tool results are visible to the model only in the next round-trip. Tool calls of one response run in the
   phase the round-trip started in.
 - A tool that throws is reported to the model as an `Error: ...` result and the loop goes on. Throw
@@ -70,6 +70,8 @@ Notes:
   problem (`ToolArgumentException`); the model corrects them on the next round-trip.
 - An identical repeated call gets an advisory appended to its result; further identical repeats are skipped as
   no-ops. Mark gates and positional mutators with `@NeverSkip` to opt out.
+- `refusalStreakLimit` stops the agent after that many round-trips in a row with nothing accepted and no new
+  refusal; the caller gets a partial result, as when `maxTurns` runs out. Off by default.
 - Whether a result counts as an error is decided by `ErrorMatcher`, see the
   [README](../README.md#tool-error-protocol).
 
