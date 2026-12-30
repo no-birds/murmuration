@@ -155,6 +155,11 @@ private data class TurnResult(
  * rare, and re-issuing an identical roll three times is itself a degenerate pattern the model
  * should not be doing.
  *
+ * It also counts the REFUSAL STREAK: consecutive round-trips in which nothing was accepted and no
+ * refusal was new. A refusal is the tool plus its result; the arguments are not part of it, because
+ * a stuck model varies a word in them and gets the same answer. The loop stops the agent by this
+ * count when [ToolCallingAgent.refusalStreakLimit] is set.
+ *
  * Thread-safe (methods synchronized) so a [ParallelToolCallScheduler] executing a round-trip's
  * calls concurrently cannot corrupt the counts; the default sequential scheduler serialises
  * calls anyway.
@@ -162,8 +167,22 @@ private data class TurnResult(
 internal class RepeatedCallTracker {
     private data class Key(val name: String, val args: Map<String, JsonElement>)
     private class Entry(var result: JsonElement, var identicalCount: Int, var isError: Boolean)
+    private data class Refusal(val name: String, val result: JsonElement)
 
     private val entries = HashMap<Key, Entry>()
+
+    private var currentRefusals = emptySet<Refusal>()
+    private var previousRefusals = emptySet<Refusal>()
+    private var acceptedInRoundTrip = false
+
+    /** Consecutive closed round-trips with nothing accepted and no new refusal. */
+    @get:Synchronized
+    var refusalStreak: Int = 0
+        private set
+
+    /** Names of the tools refused in the last closed round-trip. */
+    @get:Synchronized
+    val refusedTools: List<String> get() = previousRefusals.map { it.name }.distinct().sorted()
 
     /**
      * The stored result to short-circuit this call with (returning it WITHOUT invoking the
@@ -191,10 +210,12 @@ internal class RepeatedCallTracker {
      * A result that differs from the stored one resets the entry (a non-deterministic call), so
      * it is neither flagged nor ever skipped. [isError] tags whether this result is an
      * error/refusal (classified by the caller's `ErrorMatcher`); a stored error is never
-     * hard-skipped (see [skipResultFor]).
+     * hard-skipped (see [skipResultFor]). It counts for the refusal streak as well.
      */
     @Synchronized
     fun record(name: String, args: Map<String, JsonElement>, result: JsonElement, isError: Boolean): Boolean {
+        if (isError) recordRefusal(name, result) else acceptedInRoundTrip = true
+
         val key = Key(name, args)
         val entry = entries[key]
         return when {
@@ -202,6 +223,29 @@ internal class RepeatedCallTracker {
             entry.result == result -> { entry.identicalCount++; entry.isError = isError; true }
             else -> { entry.result = result; entry.identicalCount = 1; entry.isError = isError; false }
         }
+    }
+
+    /** Counts a refusal for the streak; called directly for a call refused before the tool was invoked. */
+    @Synchronized
+    fun recordRefusal(name: String, result: JsonElement) {
+        currentRefusals += Refusal(name, result)
+    }
+
+    /**
+     * Ends a round-trip that reached the model. A failed attempt is not closed: the calls it
+     * managed to execute count for the round-trip that repeats it.
+     */
+    @Synchronized
+    fun closeRoundTrip() {
+        refusalStreak = when {
+            acceptedInRoundTrip || currentRefusals.isEmpty() -> 0
+            previousRefusals.containsAll(currentRefusals) -> refusalStreak + 1
+            else -> 1
+        }
+
+        previousRefusals = currentRefusals
+        currentRefusals = emptySet()
+        acceptedInRoundTrip = false
     }
 }
 
@@ -312,7 +356,22 @@ class ToolCallingAgent<In, Tool: Any>(
      * now the retry always gets its attempt regardless of turn position.
      */
     private val roundTripRetry: RetryPolicy? = null,
+    /**
+     * Stops the agent after this many consecutive round-trips in which nothing was accepted and
+     * every refusal repeated one of the previous round-trip (null = off, otherwise positive).
+     * The stop is the same as on exhausted [maxTurns]: [Stateful.onForcedTermination] and a partial
+     * result, no exception, so an outer retry does not replay the invocation. Two alternating
+     * refusals, or a refusal whose text carries a changing argument, are not caught: [maxTurns]
+     * still bounds those.
+     */
+    private val refusalStreakLimit: Int? = null,
 ) : org.nobirds.murmuration.agent.WorkerAgent<ToolCallingInput<In, Tool>, Tool> {
+
+    init {
+        require(refusalStreakLimit == null || refusalStreakLimit > 0) {
+            "refusalStreakLimit must be positive, or null to turn the stop off; got $refusalStreakLimit"
+        }
+    }
 
     override val name: String = generateAgentName(name, "CallToolAgent")
 
@@ -574,6 +633,13 @@ class ToolCallingAgent<In, Tool: Any>(
                 return totalStats
             }
 
+            if (refusalStreakLimit != null && repeatedCalls.refusalStreak >= refusalStreakLimit) {
+                val reason = "same refusal ${repeatedCalls.refusalStreak} round-trips in a row: ${repeatedCalls.refusedTools.joinToString()}"
+                logger.warn("Agent {} stopped: {}. Returning partial result.", displayName, reason)
+                stateful.onForcedTermination(currentState, reason)
+                return totalStats
+            }
+
             // Snapshot the state *before* the round-trip so the safety-net auto-transition
             // doesn't swallow a transition that happened inside the same round-trip (the
             // model wouldn't have seen the new phase instruction yet).
@@ -740,6 +806,7 @@ class ToolCallingAgent<In, Tool: Any>(
             }
             // A successful round-trip resets the consecutive recovery budget.
             retrySession = null
+            repeatedCalls.closeRoundTrip()
 
             val duration = startTime.elapsedNow()
             val iterationStats = turnResult.stats
@@ -1324,10 +1391,12 @@ private class ToolsExecutor(
         if (instrument.phases.isNotEmpty() && currentPhase !in instrument.phases) {
             val message = "Tool '${call.name}' is not available in phase '$currentPhase'. Available phases: ${instrument.phases}"
             logger.warn("Agent {} wrong phase tool call: {}", iterationName, message)
+            val refusal = JsonPrimitive("Error: $message")
+            repeatedCalls.recordRefusal(call.name, refusal)
             return ToolOutcome(
                 name = call.name,
                 args = call.args,
-                rendered = JsonPrimitive("Error: $message"),
+                rendered = refusal,
                 isError = true,
                 ordinal = ordinal,
                 invoked = false,
@@ -1350,10 +1419,12 @@ private class ToolsExecutor(
         if (call.name !in allowedNow) {
             val message = "Tool '${call.name}' is locked in the current substate of phase '$currentPhase'. Callable now: ${allowedNow.joinToString(", ")}."
             logger.warn("Agent {} substate-locked tool call: {}", iterationName, message)
+            val refusal = JsonPrimitive("Error: $message")
+            repeatedCalls.recordRefusal(call.name, refusal)
             return ToolOutcome(
                 name = call.name,
                 args = call.args,
-                rendered = JsonPrimitive("Error: $message"),
+                rendered = refusal,
                 isError = true,
                 ordinal = ordinal,
                 invoked = false,

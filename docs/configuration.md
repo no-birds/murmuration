@@ -25,6 +25,7 @@ retry layer.
 | Provider | the `executor` parameter. |
 | Turn limit | `maxTurns` / `maxTurnsFn` of `toolAgent`. |
 | Per-round-trip retry | `roundTripRetry = RetryPolicy(...)` of `toolAgent`; off by default. |
+| Stop on repeated refusals | `refusalStreakLimit` of `toolAgent`: a positive number of round-trips in a row with nothing accepted and no new refusal; off (`null`) by default. |
 | Whole-run retry | `agent.withRetry(...)` or `RetryAgent(agent, RetryPolicy(...))`. |
 | Recovery | `agent.withRecovery<E>(recoveryAgent)`. |
 | Cache of framework instructions | `frameworkInstructionsCacheStrategy` of `toolAgent` (default `PIPELINE`). |

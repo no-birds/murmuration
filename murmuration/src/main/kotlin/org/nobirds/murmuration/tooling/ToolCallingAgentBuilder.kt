@@ -36,6 +36,7 @@ inline fun <In, reified Tool: Any> toolCallingAgent(
     eventListener: AgentEventListener? = null,
     roundTripRetry: RetryPolicy? = null,
     frameworkInstructionsCacheStrategy: PromptCacheStrategy = PromptCacheStrategy.PIPELINE,
+    refusalStreakLimit: Int? = null,
     crossinline block: suspend PromptBuilder.(ExecutionContext, In, Tool) -> Unit,
 ): Agent<ToolCallingInput<In, Tool>, Tool> = ToolCallingAgent(
     executor,
@@ -43,6 +44,7 @@ inline fun <In, reified Tool: Any> toolCallingAgent(
     name, maxTurns, maxTurnsFn, eventListener,
     frameworkInstructionsCacheStrategy = frameworkInstructionsCacheStrategy,
     roundTripRetry = roundTripRetry,
+    refusalStreakLimit = refusalStreakLimit,
 )
 
 /**
@@ -65,12 +67,14 @@ inline fun <In, reified Tool : Any, Out> toolAgent(
     eventListener: AgentEventListener? = null,
     roundTripRetry: RetryPolicy? = null,
     frameworkInstructionsCacheStrategy: PromptCacheStrategy = PromptCacheStrategy.PIPELINE,
+    refusalStreakLimit: Int? = null,
     crossinline factory: (ExecutionContext, In) -> Tool,
     crossinline transform: (ExecutionContext, Tool) -> Out,
     crossinline block: suspend PromptBuilder.(ExecutionContext, In, Tool) -> Unit
 ): Agent<In, Out> = toolCallingAgent<In, Tool>(
     llm, executor, name, maxTurns, maxTurnsFn, eventListener, roundTripRetry,
     frameworkInstructionsCacheStrategy = frameworkInstructionsCacheStrategy,
+    refusalStreakLimit = refusalStreakLimit,
 ) { ec, input, tool -> block(ec, input, tool) }.mapInput { ec, input: In ->
     ToolCallingInput(input, factory(ec, input))
 }.map { ec, tool: Tool ->
@@ -95,12 +99,14 @@ inline fun <In, reified Tool : Any, Out> toolAgent(
     eventListener: AgentEventListener? = null,
     roundTripRetry: RetryPolicy? = null,
     frameworkInstructionsCacheStrategy: PromptCacheStrategy = PromptCacheStrategy.PIPELINE,
+    refusalStreakLimit: Int? = null,
     tool: Tool,
     crossinline transform: (ExecutionContext, Tool) -> Out,
     crossinline block: suspend PromptBuilder.(ExecutionContext, In, Tool) -> Unit
 ): Agent<In, Out> = toolAgent(
     llm, executor, name, maxTurns, maxTurnsFn, eventListener, roundTripRetry,
     frameworkInstructionsCacheStrategy = frameworkInstructionsCacheStrategy,
+    refusalStreakLimit = refusalStreakLimit,
     factory = { _, _ -> tool },
     transform = transform,
     block = block,
@@ -124,11 +130,13 @@ inline fun <In, reified B : Builder<Out>, Out> toolAgent(
     eventListener: AgentEventListener? = null,
     roundTripRetry: RetryPolicy? = null,
     frameworkInstructionsCacheStrategy: PromptCacheStrategy = PromptCacheStrategy.PIPELINE,
+    refusalStreakLimit: Int? = null,
     crossinline factory: (ExecutionContext, In) -> B,
     crossinline block: suspend PromptBuilder.(ExecutionContext, In, B) -> Unit
 ): Agent<In, Out> = toolAgent(
     llm, executor, name, maxTurns, maxTurnsFn, eventListener, roundTripRetry,
     frameworkInstructionsCacheStrategy = frameworkInstructionsCacheStrategy,
+    refusalStreakLimit = refusalStreakLimit,
     factory = factory, transform = { _, it -> it.build() }, block = block,
 )
 
@@ -146,11 +154,13 @@ inline fun <In, reified B : Builder<Out>, Out> toolAgent(
     eventListener: AgentEventListener? = null,
     roundTripRetry: RetryPolicy? = null,
     frameworkInstructionsCacheStrategy: PromptCacheStrategy = PromptCacheStrategy.PIPELINE,
+    refusalStreakLimit: Int? = null,
     tool: B,
     crossinline block: suspend PromptBuilder.(ExecutionContext, In, B) -> Unit
 ): Agent<In, Out> = toolAgent(
     llm, executor, name, maxTurns, maxTurnsFn, eventListener, roundTripRetry,
     frameworkInstructionsCacheStrategy = frameworkInstructionsCacheStrategy,
+    refusalStreakLimit = refusalStreakLimit,
     factory = { _, _ -> tool },
     block = block,
 )
@@ -168,8 +178,11 @@ inline fun <In, reified Tool : Any> toolAgent(
     eventListener: AgentEventListener? = null,
     roundTripRetry: RetryPolicy? = null,
     frameworkInstructionsCacheStrategy: PromptCacheStrategy = PromptCacheStrategy.PIPELINE,
+    refusalStreakLimit: Int? = null,
     crossinline block: suspend PromptBuilder.(ExecutionContext, In, Tool) -> Unit
 ): Agent<ToolCallingInput<In, Tool>, Tool> = toolCallingAgent(
     llm, executor, name, maxTurns, maxTurnsFn, eventListener, roundTripRetry,
-    frameworkInstructionsCacheStrategy = frameworkInstructionsCacheStrategy, block = block,
+    frameworkInstructionsCacheStrategy = frameworkInstructionsCacheStrategy,
+    refusalStreakLimit = refusalStreakLimit,
+    block = block,
 )

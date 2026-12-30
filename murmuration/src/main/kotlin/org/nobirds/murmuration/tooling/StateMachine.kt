@@ -141,11 +141,11 @@ interface Stateful<S : AgentState, B : Any> {
     /**
      * Hook the framework calls when the agent loop exits WITHOUT reaching a terminal state:
      * the call/round-trip budget was exhausted mid-work (a [CallLimitStrategy] GracefulStop, or
-     * `maxTurns` ran out). Unlike a clean terminal finish — where the state machine gates the
-     * terminal transition on all tasks being closed — this exit ABANDONS whatever work was still
-     * open. The builder gets its single chance to salvage it (e.g. escalate the still-open tasks
-     * so they are not silently lost when the loop just `return`s). [reason] is a short
-     * human-readable cause. Default — no-op.
+     * `maxTurns` ran out), or the model kept getting the same refusal (`refusalStreakLimit`).
+     * Unlike a clean terminal finish — where the state machine gates the terminal transition on
+     * all tasks being closed — this exit ABANDONS whatever work was still open. The builder
+     * gets its single chance to salvage it (e.g. escalate the still-open tasks so they are not
+     * silently lost when the loop just `return`s). [reason] is a short human-readable cause. Default — no-op.
      */
     @NotAnInstrument
     suspend fun onForcedTermination(state: S, reason: String) {}
