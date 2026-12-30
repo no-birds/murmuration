@@ -439,8 +439,9 @@ object GeminiLlms {
          *
          * Implicit caching only, declared with `explicit = false` so that no context cache is created:
          * a cache is mounted in front of the request and would reorder the images of the prompt.
-         * Google does not publish the implicit cache floor of this model; 4096 is the floor of the
-         * other Gemini 3.x models.
+         * `minTokens = 4096` is a placeholder: Google does not publish the implicit cache floor of this
+         * model, and nothing reads the number when `explicit = false`. The real floor is lower: implicit
+         * hits were measured on inputs of 3474 to 3750 tokens.
          */
         val GEMINI_NANO_BANANA_3 = llm("google", "gemini-nano-banana-3") {
             family = "gemini"; name = "Gemini Nano Banana 3"; version = "3"; stable = true
@@ -670,8 +671,9 @@ object GeminiLlms {
          *
          * Implicit caching only, declared with `explicit = false` so that no context cache is created:
          * a cache is mounted in front of the request and would reorder the images of the prompt.
-         * Google does not publish the implicit cache floor of this model; 4096 is the floor of the
-         * other Gemini 3.x models.
+         * `minTokens = 4096` is a placeholder: Google does not publish the implicit cache floor of this
+         * model, and nothing reads the number when `explicit = false`. The real floor is lower: implicit
+         * hits were measured on inputs of 3474 to 3750 tokens.
          */
         val VERTEX_GEMINI_NANO_BANANA_3 = llm("vertex", "gemini-nano-banana-3") {
             family = "gemini"; name = "gemini Nano Banana 3"; version = "3"; stable = true
