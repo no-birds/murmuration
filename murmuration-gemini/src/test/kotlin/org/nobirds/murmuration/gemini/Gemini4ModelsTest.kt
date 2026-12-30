@@ -9,12 +9,11 @@ import org.nobirds.murmuration.llm.capability
 import org.nobirds.murmuration.llm.clampThinkingLevel
 import org.nobirds.murmuration.prompt.ThinkingLevel
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 
 /**
- * Checks the Gemini 4 line (Hydrogen, Carbon, Argon) on both providers: resolution by id,
- * pricing, declared thinking tiers and capabilities. Neon is not in the catalog.
+ * Checks the Gemini 4 line (Hydrogen, Neon, Carbon, Argon) on both providers: resolution by id,
+ * pricing, declared thinking tiers and capabilities.
  */
 class Gemini4ModelsTest {
 
@@ -22,6 +21,7 @@ class Gemini4ModelsTest {
 
     private val expected = listOf(
         Expected("gemini-4-hydrogen", 1.5, 0.075, 7.5),
+        Expected("gemini-4-neon", 3.0, 0.15, 15.0),
         Expected("gemini-4-carbon", 4.0, 0.2, 20.0),
         Expected("gemini-4-argon", 4.0, 0.2, 20.0),
     )
@@ -79,10 +79,5 @@ class Gemini4ModelsTest {
     @Test
     fun `models slash prefix resolves on the direct api`() {
         assertEquals("gemini-4-hydrogen", GeminiLlms.findModel("google", "models/gemini-4-hydrogen").model)
-    }
-
-    @Test
-    fun `gemini 4 neon is not in the catalog`() {
-        assertFailsWith<IllegalArgumentException> { GeminiLlms.findModel("vertex", "gemini-4-neon") }
     }
 }
