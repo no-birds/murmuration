@@ -159,6 +159,18 @@ object GeminiLlms {
         thinkingPricePerMillion = 7.5,
     )
 
+    // Gemini Nano Banana 3, tariff per 1M tokens: input (text, image) $1.50, cached input $0.15, text
+    // output including thinking $7.50, image output $30.00. A 1K image is 1120 output tokens (≈ $0.034),
+    // 2K is 1680, 4K is 3780. Thinking is billed at the text rate, not the image rate. Implicit caching
+    // only, there is no explicit cache, so no storage rate: 0.0.
+    private val GEMINI_NANO_BANANA_3_PRICING = LlmPricingProfile(
+        inputPricePerMillion = 1.5,
+        cachedInputPricePerMillion = 0.15,
+        outputPricePerMillion = 30.0,
+        cacheStoragePricePerMillionPerHour = 0.0,
+        thinkingPricePerMillion = 7.5,
+    )
+
     // Gemini 3 Pro Image (Nano Banana Pro, GA), Vertex tariff per 1M tokens: input (text, image)
     // $2.00 (an input image is 560 tokens), cached input $0.20, text output including thinking
     // $12.00, image output $120.00. 1K and 2K images are 1120 output tokens (≈ $0.134), 4K is 2000
@@ -421,6 +433,25 @@ object GeminiLlms {
         }
 
         /**
+         * Nano Banana 3. Thinking tiers MINIMAL, MEDIUM (default) and HIGH. The model rejects
+         * `temperature`, `topP`, `topK` and `seed` with a 400; the executor never sends them.
+         * On Vertex the model is available in the `global` location only.
+         *
+         * Implicit caching only, declared with `explicit = false` so that no context cache is created:
+         * a cache is mounted in front of the request and would reorder the images of the prompt.
+         * Google does not publish the implicit cache floor of this model; 4096 is the floor of the
+         * other Gemini 3.x models.
+         */
+        val GEMINI_NANO_BANANA_3 = llm("google", "gemini-nano-banana-3") {
+            family = "gemini"; name = "Gemini Nano Banana 3"; version = "3"; stable = true
+            pricing = GEMINI_NANO_BANANA_3_PRICING
+            input { text(); image() }
+            output { text(); image() }
+            caching(minTokens = 4096, explicit = false)
+            thinking { level(ThinkingLevel.MINIMAL, ThinkingLevel.MEDIUM, ThinkingLevel.HIGH) }
+        }
+
+        /**
          * Nano Banana Pro (GA). Thinking tiers of this model were NOT verified against the
          * documentation, so no thinking constraint is declared (same shape as the sibling
          * `gemini-3.1-flash-image`: no declaration means "no known restriction").
@@ -448,6 +479,7 @@ object GeminiLlms {
             GEMINI_3_1_FLASH_IMAGE,
             GEMINI_3_1_FLASH_LITE_IMAGE,
             GEMINI_NANO_BANANA_2_1,
+            GEMINI_NANO_BANANA_3,
             GEMINI_3_PRO_IMAGE
         )
     }
@@ -632,6 +664,25 @@ object GeminiLlms {
         }
 
         /**
+         * Nano Banana 3. Thinking tiers MINIMAL, MEDIUM (default) and HIGH. The model rejects
+         * `temperature`, `topP`, `topK` and `seed` with a 400; the executor never sends them.
+         * On Vertex the model is available in the `global` location only.
+         *
+         * Implicit caching only, declared with `explicit = false` so that no context cache is created:
+         * a cache is mounted in front of the request and would reorder the images of the prompt.
+         * Google does not publish the implicit cache floor of this model; 4096 is the floor of the
+         * other Gemini 3.x models.
+         */
+        val VERTEX_GEMINI_NANO_BANANA_3 = llm("vertex", "gemini-nano-banana-3") {
+            family = "gemini"; name = "gemini Nano Banana 3"; version = "3"; stable = true
+            pricing = GEMINI_NANO_BANANA_3_PRICING
+            input { text(); image() }
+            output { text(); image() }
+            caching(minTokens = 4096, explicit = false)
+            thinking { level(ThinkingLevel.MINIMAL, ThinkingLevel.MEDIUM, ThinkingLevel.HIGH) }
+        }
+
+        /**
          * Nano Banana Pro (GA). Thinking tiers of this model were NOT verified against the
          * documentation, so no thinking constraint is declared (same shape as the sibling
          * `gemini-3.1-flash-image`: no declaration means "no known restriction").
@@ -675,6 +726,7 @@ object GeminiLlms {
             VERTEX_GEMINI_3_1_FLASH_IMAGE,
             VERTEX_GEMINI_3_1_FLASH_LITE_IMAGE,
             VERTEX_GEMINI_NANO_BANANA_2_1,
+            VERTEX_GEMINI_NANO_BANANA_3,
             VERTEX_GEMINI_3_PRO_IMAGE,
             VERTEX_LYRIA_3_PRO,
             VERTEX_GEMINI_EMBEDDING_001
