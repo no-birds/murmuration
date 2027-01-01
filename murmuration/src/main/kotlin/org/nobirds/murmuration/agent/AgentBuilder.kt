@@ -87,7 +87,7 @@ inline fun <In, reified Out : Any> textAgent(
  * goes through the rewriter (it receives the exception, reads the category and the
  * failed prompt from it, and returns a rewritten one), and is then retried up to [maxRewrites] times.
  * [ImagePromptRewriterAgent] changes only the `USER` text: the retry carries the same images, files,
- * system rules and settings.
+ * system rules and settings. A prompt without `USER` text is not rewritten, and the exception propagates.
  * Recovery works at the Prompt level — one rewriter is shared between all image agents
  * of the project; category-aware logic (different instructions for PROHIBITED vs SAFETY) lives
  * inside the rewriter via `instructionFor`.

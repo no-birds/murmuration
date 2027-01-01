@@ -122,7 +122,8 @@ agent receives the failing prompt.
 
 `imageAgent(rewriter = ImagePromptRewriterAgent(...))` uses it for images rejected by a safety filter. The
 rewriter changes only the user text: images, files, system rules and settings of the request stay as they were.
-Several user texts become one, in the place of the first.
+Several user texts become one, in the place of the first. A request without user text cannot be rewritten: the
+original `PolicyViolationException` propagates, and `withRetry` retries it like any other safety rejection.
 
 ## Budgets
 
