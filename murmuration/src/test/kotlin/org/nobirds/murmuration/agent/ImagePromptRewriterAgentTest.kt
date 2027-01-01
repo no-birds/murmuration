@@ -24,7 +24,10 @@ import org.nobirds.murmuration.prompt.system
 import org.nobirds.murmuration.prompt.text
 import org.nobirds.murmuration.prompt.user
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -56,6 +59,18 @@ class ImagePromptRewriterAgentTest {
     }
 
     private val rewriter = ImagePromptRewriterAgent(textExecutor, textLlm)
+
+    /** Rejects the first prompt and draws a token for the next ones; every prompt is added to [received]. */
+    private fun rejectingOnce(received: MutableList<Prompt>) = PromptExecutor { prompt ->
+        flow {
+            received += prompt
+            if (received.size == 1) throw rejection(prompt)
+
+            emit(started(prompt))
+            emit(PromptExecutionEvent.PartReceived(MessagePart.File(uri = "gs://token", mimeType = "image/png")))
+            emit(PromptExecutionEvent.Completed("STOP"))
+        }
+    }
 
     private fun started(prompt: Prompt) =
         PromptExecutionEvent.PromptStarted(prompt.llm.model, prompt.llm.model, requestMessages = emptyList())
@@ -166,19 +181,45 @@ class ImagePromptRewriterAgentTest {
     }
 
     @Test
+    fun `a prompt without user text fails with the original rejection and does not call the text model`() {
+        val received = rejection(
+            imagePrompt {
+                model { text("Draw a token from the portrait") }
+                user { fileUri("gs://portrait", mimeType = "image/png") }
+            }
+        )
+
+        val thrown = assertFailsWith<PolicyViolationException> {
+            runBlocking { executePipeline { execute(rewriter, received) } }
+        }
+
+        assertSame(received, thrown)
+        assertEquals(0, textPrompts.size)
+    }
+
+    @Test
+    fun `withRetry runs an image agent again when its rejected prompt has no user text`() {
+        val imagePrompts = mutableListOf<Prompt>()
+        val agent = imageAgent<String>(imageLlm, rejectingOnce(imagePrompts), rewriter = rewriter) { _, portrait ->
+            model { text("Draw a token from the portrait") }
+            user { fileUri(portrait, mimeType = "image/png") }
+        }.withRetry(initialBackoff = Duration.ZERO)
+
+        val response = runBlocking { executePipeline { execute(agent, "gs://portrait") } }
+
+        assertEquals("gs://token", assertIs<ImageAgentResponse.File>(response).uri)
+        assertEquals(0, textPrompts.size)
+
+        assertEquals(2, imagePrompts.size)
+
+        val (rejected, retried) = imagePrompts
+        assertEquals(rejected, retried)
+    }
+
+    @Test
     fun `an image agent retries a rejected prompt with the rewritten text and the same image`() {
         val imagePrompts = mutableListOf<Prompt>()
-        val imageExecutor = PromptExecutor { prompt ->
-            flow {
-                imagePrompts += prompt
-                if (imagePrompts.size == 1) throw rejection(prompt)
-
-                emit(started(prompt))
-                emit(PromptExecutionEvent.PartReceived(MessagePart.File(uri = "gs://token", mimeType = "image/png", name = null)))
-                emit(PromptExecutionEvent.Completed("STOP"))
-            }
-        }
-        val agent = imageAgent<String>(imageLlm, imageExecutor, rewriter = rewriter) { _, subject ->
+        val agent = imageAgent<String>(imageLlm, rejectingOnce(imagePrompts), rewriter = rewriter) { _, subject ->
             system { text("no logos") }
             user {
                 fileUri("gs://portrait", mimeType = "image/png")

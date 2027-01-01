@@ -37,8 +37,9 @@ import kotlin.time.TimeSource
  * text, and the single rewritten text takes the place of the first of them. Text that refers to a
  * picture should therefore name it by its number rather than by its neighbourhood ("the image below").
  *
- * A prompt without `USER` text cannot be rewritten: the agent fails with [IllegalStateException]
- * and does not call the text model.
+ * A prompt without `USER` text cannot be rewritten: the agent rethrows the received exception and
+ * does not call the text model, so the caller sees the reason of the rejection. Like any other
+ * [PolicyViolationException] it is retried by `withRetry`, which runs the same image prompt again.
  *
  * A single instance can be shared across all image agents in a project (NPC portraits,
  * tokens, maps): the rewriter knows nothing about domain types — it works on prompt text
@@ -64,7 +65,8 @@ class ImagePromptRewriterAgent(
 
         val originalText = extractUserText(originalPrompt)
         if (originalText.isBlank()) {
-            error("ImagePromptRewriter: input prompt has no USER text to rewrite")
+            logger.info("Agent {} has no USER text to rewrite, the rejection stands", displayName)
+            throw input
         }
 
         val instruction = instructionFor(input)
