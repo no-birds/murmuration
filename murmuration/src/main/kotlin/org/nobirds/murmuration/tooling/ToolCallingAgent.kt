@@ -3,6 +3,7 @@ package org.nobirds.murmuration.tooling
 import java.util.UUID
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -1125,11 +1126,13 @@ class ToolCallingAgent<In, Tool: Any>(
                             is MessagePart.ToolCall -> {
                                 val call = part.toToolCall()
                                 historyParts += part
-                                // async wrapper on the outside: execute is suspending, and in sequential
-                                // it waits its turn in the channel — without blocking us. This way
-                                // we keep collecting events from the LLM stream while
-                                // the previous tool calls are being executed.
-                                toolJobs += async { toolSession.execute(call) }
+                                // UNDISPATCHED: the call is submitted right here, before the next part
+                                // is read, so the scheduler receives the calls in the order the model
+                                // issued them. With a dispatched start the dispatcher would decide which
+                                // call is submitted first. The submission only queues the call and
+                                // suspends, so we keep collecting events from the LLM stream while the
+                                // previous tool calls are being executed.
+                                toolJobs += async(start = CoroutineStart.UNDISPATCHED) { toolSession.execute(call) }
                             }
                             is MessagePart.InlineData, is MessagePart.File, is MessagePart.ToolResult, is MessagePart.Embedding -> Unit
                         }
@@ -1164,11 +1167,9 @@ class ToolCallingAgent<In, Tool: Any>(
             if (started != null) e.partialStats = currentStatistics()
             throw e
         } finally {
-            // Wait for the pending async tool jobs BEFORE closing the session. async {} starts
-            // with a delay, and in kotlinx-coroutines 1.11.0+ its scheduling changed so that
-            // `channel.send(...)` inside `toolSession.execute(call)` may run
-            // AFTER `toolSession.close()` — this causes ClosedSendChannelException and breaks
-            // tests with mocks. runCatching swallows the errors so that the main processing
+            // Wait for the pending tool jobs BEFORE closing the session: every call is already
+            // submitted by now (see the undispatched start above), but may still be queued or
+            // running. runCatching swallows the errors so that the main processing
             // (collectedFailure / TurnResult below) sees a meaningful failure cause.
             // An abort from a tool-job outranks the stream's own failure: remember it, still
             // await every job and close the session, then rethrow it from here (replacing the

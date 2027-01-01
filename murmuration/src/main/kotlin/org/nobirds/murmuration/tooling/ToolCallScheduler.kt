@@ -3,7 +3,9 @@ package org.nobirds.murmuration.tooling
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.nobirds.murmuration.prompt.ToolCall
 
@@ -28,13 +30,13 @@ fun interface ToolExecutor {
  * After streaming finishes, caller must [ScopedToolExecutor.close] to release resources.
  *
  * Default — [SequentialToolCallScheduler] — serialises calls through a [Channel] +
- * single collector. Required because pipeline builders mutate shared state through
- * non-atomic `shared.X = shared.X.copy(...)` (bug 2026-05-19: parallel `addClass` +
- * `updateBasicInfo` raced on `shared.base`, lost the `classes` field).
+ * single collector, in the order they were submitted. Required because pipeline builders
+ * mutate shared state through non-atomic `shared.X = shared.X.copy(...)` (bug 2026-05-19:
+ * parallel `addClass` + `updateBasicInfo` raced on `shared.base`, lost the `classes` field).
  *
- * [ParallelToolCallScheduler] — legacy fan-out: `execute` goes straight to the underlying
- * executor without serialisation. Use only when callers can guarantee that closures touch
- * disjoint state.
+ * [ParallelToolCallScheduler] — legacy fan-out: every call runs in a coroutine of its own,
+ * without serialisation and without any promise about the order. Use only when callers can
+ * guarantee that closures touch disjoint state.
  */
 interface ToolCallScheduler {
     fun open(scope: CoroutineScope, executor: ToolExecutor): ScopedToolExecutor
@@ -43,7 +45,12 @@ interface ToolCallScheduler {
 /**
  * [ToolExecutor] with a tied lifecycle — caller must call [close] once submissions
  * stop. `execute` itself usually suspends the caller until the scheduler has processed it; to
- * overlap with the LLM stream the caller wraps `execute` in `async{}`.
+ * overlap with the LLM stream the caller wraps `execute` in an `async` started with
+ * [kotlinx.coroutines.CoroutineStart.UNDISPATCHED].
+ *
+ * `execute` is therefore entered on the thread that reads the stream, in the order the model
+ * issued the calls. Up to its first suspension an implementation may only take the call in; the
+ * tool itself must not start there, or it would hold up the reading.
  */
 interface ScopedToolExecutor : ToolExecutor {
     suspend fun close()
@@ -103,8 +110,13 @@ class ParallelToolCallScheduler : ToolCallScheduler {
         ParallelSession(executor)
 
     private class ParallelSession(private val executor: ToolExecutor) : ScopedToolExecutor {
-        // Just proxies. Parallelism is provided by the caller via async{} around execute().
-        override suspend fun execute(call: ToolCall): ToolOutcome = executor.execute(call)
+        // The dispatched start of the inner async keeps the tool off the caller's thread until the
+        // caller suspends. yield() would not do: on Dispatchers.Unconfined it returns at once when
+        // nothing else is queued, and the tool would start inside the caller.
+        override suspend fun execute(call: ToolCall): ToolOutcome = coroutineScope {
+            async { executor.execute(call) }.await()
+        }
+
         override suspend fun close() {} // no resources
     }
 }

@@ -2,6 +2,8 @@ package org.nobirds.murmuration.tooling
 
 import org.nobirds.murmuration.prompt.CallIds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test
 import org.nobirds.murmuration.prompt.ToolCall
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ToolCallSchedulerTest {
@@ -91,6 +94,28 @@ class ToolCallSchedulerTest {
                 val jobs = (1..5).map { i -> async { session.execute(call("p$i")) } }
                 jobs.awaitAll()
                 assertTrue(maxConcurrent >= 2, "Parallel must run calls concurrently, max=$maxConcurrent")
+            }
+        }
+    }
+
+    /**
+     * `Dispatchers.Unconfined` is the strict case: there `yield()` with nothing else queued does not
+     * suspend, so a session relying on it would run the tool inside the submitter.
+     */
+    @Test
+    fun `parallel call submitted undispatched does not start inside the submitter`() = runBlocking(Dispatchers.Unconfined) {
+        coroutineScope {
+            var started = false
+            val exec = executor { c ->
+                started = true
+                result(c.name, "ok")
+            }
+            ParallelToolCallScheduler().open(this, exec).use { session ->
+                val job = async(start = CoroutineStart.UNDISPATCHED) { session.execute(call("p")) }
+                assertFalse(started, "the tool must wait until the submitter suspends")
+
+                job.await()
+                assertTrue(started, "the tool must run once the submitter waits for it")
             }
         }
     }
