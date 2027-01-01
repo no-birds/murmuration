@@ -23,6 +23,7 @@ import org.nobirds.murmuration.prompt.model
 import org.nobirds.murmuration.prompt.system
 import org.nobirds.murmuration.prompt.text
 import org.nobirds.murmuration.prompt.user
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -178,6 +179,20 @@ class ImagePromptRewriterAgentTest {
         val rewritten = rewrite(imagePrompt { user { text("a bloody knight") } })
 
         assertEquals(imagePrompt { user { text("a calm knight") } }, rewritten)
+    }
+
+    @Test
+    fun `the default instruction keeps image references and legends and adds no images`() {
+        rewrite(imagePrompt { user { text("a bloody knight") } })
+
+        val instruction = textPrompts.single().texts(PromptContentType.SYSTEM).single()
+
+        listOf(
+            "- references to attached images, if the prompt has any, with their numbers and order,",
+            "- legends (colors, symbols, captions), word for word.",
+            "You cannot see the images the prompt refers to, but they stay attached to it. " +
+                "Do not mention images the prompt does not mention.",
+        ).forEach { assertContains(instruction.lines(), it) }
     }
 
     @Test

@@ -179,7 +179,8 @@ class ImagePromptRewriterAgent(
 /**
  * Default instruction template for the rewriter. Substitutes the rejection category and
  * provider `finishReason` into a generic prompt — the model sees what was rejected and
- * adapts.
+ * adapts. The text model receives no images, so the instruction asks it to keep the references to them
+ * and the legends: the rewritten text is sent with the same images.
  *
  * Customize via the `instructionFor` constructor parameter: pass a domain-specific text
  * (e.g. medical illustration permits more explicit content), or branch per category.
@@ -195,7 +196,11 @@ Rephrase the prompt so it passes moderation while preserving:
 - the subject's identity (race, class, role),
 - the composition and pose,
 - equipment, clothing, materials, and lighting,
-- the overall atmosphere and tone.
+- the overall atmosphere and tone,
+- references to attached images, if the prompt has any, with their numbers and order,
+- legends (colors, symbols, captions), word for word.
+
+You cannot see the images the prompt refers to, but they stay attached to it. Do not mention images the prompt does not mention.
 
 Adjust the language to remove markers that triggered the rejection, but do not invent new content or change the meaning. Output ONLY the rewritten prompt as a single plain-text message — no preamble, no explanations, no markdown.
 """.trimIndent()
