@@ -189,7 +189,7 @@ class ImagePromptRewriterAgentTest {
 
         listOf(
             "- references to attached images, if the prompt has any, with their numbers and order,",
-            "- legends (colors, symbols, captions), word for word.",
+            "- every legend entry, with its color, symbol or label exactly as is; reword its description only if it triggered the rejection.",
             "You cannot see the images the prompt refers to, but they stay attached to it. " +
                 "Do not mention images the prompt does not mention.",
         ).forEach { assertContains(instruction.lines(), it) }
