@@ -175,12 +175,11 @@ class ToolCallingAgentFailedRoundTripTest {
 
     /**
      * Four calls in one batch — `stepA`, `stepB`, a tool the tool class does NOT declare, `stepC`
-     * — issued through the (default) [SequentialToolCallScheduler]. How many of stepA/stepB/stepC
-     * actually run before `coroutineScope` is torn down by the `async` job that throws on the
-     * unknown-tool call is NOT deterministic (the scheduler's
-     * queue does not necessarily drain before cancellation lands) — the assertions below do not
-     * depend on how many, only on the accumulator agreeing EXACTLY with what the tool itself
-     * recorded as executed.
+     * — issued through the (default) [SequentialToolCallScheduler]. The calls run in this order, so
+     * stepA and stepB always run before the unknown-tool call throws. Whether stepC still runs is
+     * NOT deterministic (the scheduler's queue does not necessarily drain before the cancellation
+     * of `coroutineScope` lands) — the assertions below do not depend on it, only on the
+     * accumulator agreeing EXACTLY with what the tool itself recorded as executed.
      */
     private fun unknownToolExecutor(): PromptExecutor = PromptExecutor {
         flow {
@@ -223,10 +222,11 @@ class ToolCallingAgentFailedRoundTripTest {
         assertEquals(0L, failure.statistics.tokens.totalTokens, "no UsageDelta arrived on this path")
 
         // Bidirectional spy every tool the SPY recorded as executed has a matching
-        // INVOKED outcome in the record, and vice versa — regardless of how many of the three
-        // actually got to run before cancellation cut the queue off.
+        // INVOKED outcome in the record, and vice versa — regardless of whether stepC
+        // got to run before cancellation cut the queue off.
         val invokedNames = failure.toolOutcomes.filter { it.exit == ToolOutcome.Exit.INVOKED }.map { it.name }.sorted()
         val spiedNames = tool.executed.toList().sorted()
+        assertEquals(listOf("stepA", "stepB"), tool.executed.take(2), "the calls issued before the unknown one run first, in order")
         assertEquals(spiedNames, invokedNames, "accumulator must agree EXACTLY with what the instrument spy recorded as executed")
         assertTrue("doesNotExist" !in invokedNames, "the call that threw never produces an outcome at all — it never reached any of executeCall's four returns")
     }
