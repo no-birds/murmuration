@@ -120,6 +120,10 @@ For operations that are not agents (cache creation, side-channel calls) use `ret
 prompt rejected by a safety filter) and executes again. `withPromptRecovery` is the variant whose recovery
 agent receives the failing prompt.
 
+`imageAgent(rewriter = ImagePromptRewriterAgent(...))` uses it for images rejected by a safety filter. The
+rewriter changes only the user text: images, files, system rules and settings of the request stay as they were.
+Several user texts become one, in the place of the first.
+
 ## Budgets
 
 A pipeline can limit how much an agent run may spend.
