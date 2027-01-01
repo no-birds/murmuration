@@ -4,6 +4,7 @@ import org.nobirds.murmuration.internal.logger
 import org.nobirds.murmuration.llm.Llm
 import org.nobirds.murmuration.prompt.PolicyViolationException
 import org.nobirds.murmuration.prompt.Prompt
+import org.nobirds.murmuration.prompt.PromptContent
 import org.nobirds.murmuration.prompt.PromptContentType
 import org.nobirds.murmuration.prompt.PromptExecutionException
 import org.nobirds.murmuration.prompt.PromptExecutionStatistics
@@ -29,6 +30,15 @@ import kotlin.time.TimeSource
  * ([PolicyViolationException.category]) plus the raw provider `finishReason`. This lets it
  * pick a category-specific instruction (via [instructionFor]) — PROHIBITED typically needs
  * aggressive gore-marker stripping, SAFETY needs general tone softening, and so on.
+ *
+ * Only the `USER` text is rewritten. The result is the failing prompt with its model, settings,
+ * messages of the other roles, images and files in their places, so the next attempt still sees
+ * the reference pictures and the system rules. All `USER` text parts go to the text model as one
+ * text, and the single rewritten text takes the place of the first of them. Text that refers to a
+ * picture should therefore name it by its number rather than by its neighbourhood ("the image below").
+ *
+ * A prompt without `USER` text cannot be rewritten: the agent fails with [IllegalStateException]
+ * and does not call the text model.
  *
  * A single instance can be shared across all image agents in a project (NPC portraits,
  * tokens, maps): the rewriter knows nothing about domain types — it works on prompt text
@@ -80,11 +90,7 @@ class ImagePromptRewriterAgent(
                 error("ImagePromptRewriter: text model returned empty rewrite")
             }
 
-            val newPrompt = buildPrompt {
-                llm = originalPrompt.llm
-                settings = originalPrompt.settings
-                user { text(rewrittenText) }
-            }
+            val newPrompt = originalPrompt.withUserText(rewrittenText)
 
             logger.debug(
                 "Agent {} finished in {}, text {} → {} chars",
@@ -122,6 +128,50 @@ class ImagePromptRewriterAgent(
             .flatMap { it.parts }
             .filterIsInstance<TextPromptPart>()
             .joinToString("\n") { it.text }
+
+    /**
+     * A copy of this prompt where [text] replaces the first `USER` text part and the other `USER`
+     * text parts are gone: [text] already covers them. Everything else keeps its place.
+     */
+    private fun Prompt.withUserText(text: String): Prompt {
+        val target = content.indexOfFirst { message ->
+            message.type == PromptContentType.USER && message.parts.any { it is TextPromptPart }
+        }
+
+        return Prompt(
+            llm = llm,
+            settings = settings,
+            content = content.mapIndexedNotNull { index, message ->
+                when {
+                    message.type != PromptContentType.USER -> message
+                    index == target -> message.withSingleText(text)
+                    else -> message.withoutText()
+                }
+            },
+        )
+    }
+
+    /** The first text part keeps its cache strategy and section id, only the words change. */
+    private fun PromptContent.withSingleText(text: String): PromptContent {
+        val target = parts.indexOfFirst { it is TextPromptPart }
+
+        return PromptContent(
+            type,
+            parts.mapIndexedNotNull { index, part ->
+                when {
+                    part !is TextPromptPart -> part
+                    index == target -> part.copy(text = text)
+                    else -> null
+                }
+            },
+        )
+    }
+
+    /** `null` when nothing but text was there: providers reject a message without parts. */
+    private fun PromptContent.withoutText(): PromptContent? =
+        parts.filterNot { it is TextPromptPart }
+            .takeIf { it.isNotEmpty() }
+            ?.let { PromptContent(type, it) }
 }
 
 /**
